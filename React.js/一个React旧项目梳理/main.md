@@ -437,10 +437,17 @@ ls *.txt | grep test > result.txt
 ```bash
 grep test *.txt > result.txt
 ```  
-这里`*.txt`同样由`Shell`展开成多个文件名，然后
-
-
-
+这里`*.txt`同样由`Shell`展开成多个文件名，然后`grep`在这些文件内容里搜索`test`。  
+一句话总结：  
+```bash
+ls *.txt | grep test > result.txt
+```  
+可以理解为：  
+1.`Shell`先把`*.txt`展开成当前目录下所有`.txt`文件名;  
+2.`ls`输出这些文件名；  
+3.管道 `|` 把这些文件名交给`grep test`;
+4.`grep test` 筛选文件名中包含`test`的行；
+5.`>` 把筛选结果写入`result.txt`。   
 
 
 
