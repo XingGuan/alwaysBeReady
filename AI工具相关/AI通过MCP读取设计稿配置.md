@@ -328,7 +328,7 @@ npm run start
 `C:\Users\<你的用户名>\.claude.json`   
 
 配置成功后在`Claude Code`中输入`/mcp`   
-![lanhu-mcp-server](lanhu-mcp-server.png)  
+![lanhu-mcp-server](./image/lanhu-mcp-server.png)  
 
 + 配置`Qoder`  
 在 `Qoder IDE` 中配置  

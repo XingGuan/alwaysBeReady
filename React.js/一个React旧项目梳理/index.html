@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Vue3 + Vant4 答题测试</title>
+
+  <!-- Vant 4 样式 -->
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/vant@4/lib/index.css" />
+
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: #f7f8fa;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+        "Helvetica Neue", Arial, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color: #323233;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    #app {
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: 16px 16px 24px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .quiz-view { flex: 1; display: flex; flex-direction: column; }
+
+    /* 顶部进度 */
+    .header {
+      margin-bottom: 16px;
+      background: #fff;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+    .progress-text {
+      display: block;
+      font-size: 14px;
+      color: #969799;
+      margin-bottom: 8px;
+    }
+
+    /* 题目卡片容器：用 grid 让新旧卡片叠在同一格，动画同时进行 */
+    .card-wrapper {
+      flex: 1;
+      display: grid;
+      align-content: start;
+      overflow: hidden;
+    }
+
+    .question-card {
+      grid-area: 1 / 1;   /* 所有卡片叠放在同一单元格 */
+      background: #fff;
+      border-radius: 12px;
+      padding: 20px 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+
+    .question-title {
+      font-size: 17px;
+      font-weight: 600;
+      line-height: 1.5;
+      margin: 0 0 16px;
+      color: #323233;
+    }
+
+    /* 选项样式 */
+    .option-item {
+      display: flex;
+      align-items: center;
+      padding: 12px 14px;
+      margin-bottom: 10px;
+      background: #fafafa;
+      border: 1px solid #ebedf0;
+      border-radius: 10px;
+      transition: background 0.2s, border-color 0.2s;
+    }
+    .option-item:last-child { margin-bottom: 0; }
+    .option-item:active { background: #f2f3f5; }
+
+    .option-text { font-size: 15px; line-height: 1.5; }
+
+    /* 底部按钮 */
+    .footer {
+      display: flex;
+      gap: 12px;
+      margin-top: 16px;
+      padding-bottom: env(safe-area-inset-bottom);
+    }
+    .footer .van-button { flex: 1; }
+
+    /* 切题动画：新旧卡片同时进行，无空白期 */
+    .slide-left-enter-active,
+    .slide-left-leave-active,
+    .slide-right-enter-active,
+    .slide-right-leave-active {
+      transition: transform 0.28s cubic-bezier(0.4, 0, 0.2, 1), opacity 0.28s ease;
+    }
+    .slide-left-enter-from { transform: translateX(60px); opacity: 0; }
+    .slide-left-leave-to   { transform: translateX(-60px); opacity: 0; }
+    .slide-right-enter-from { transform: translateX(-60px); opacity: 0; }
+    .slide-right-leave-to   { transform: translateX(60px); opacity: 0; }
+
+    /* 结果页 */
+    .result-view { flex: 1; display: flex; flex-direction: column; }
+
+    .score-card {
+      background: #fff;
+      border-radius: 12px;
+      padding: 24px 16px;
+      text-align: center;
+      margin-bottom: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+    .score-num { font-size: 40px; font-weight: 700; color: #1989fa; }
+    .score-label { font-size: 14px; color: #969799; margin-top: 8px; }
+
+    .review-item {
+      background: #fff;
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+    }
+    .review-title { font-size: 15px; font-weight: 600; margin-bottom: 8px; line-height: 1.5; }
+    .review-line { font-size: 13px; color: #646566; line-height: 1.8; }
+    .review-line .correct { color: #07c160; font-weight: 500; }
+    .review-line .wrong   { color: #ee0a24; font-weight: 500; }
+  </style>
+</head>
+
+<body>
+  <div id="app">
+    <!-- ========== 答题视图 ========== -->
+    <div v-if="!submitted" class="quiz-view">
+      <div class="header">
+        <span class="progress-text">第 {{ currentIndex + 1 }} / {{ total }} 题</span>
+        <van-progress :percentage="progressPercent" :show-pivot="false" stroke-width="6" />
+      </div>
+
+      <div class="card-wrapper">
+        <!-- 去掉 mode="out-in"，新旧卡片同时动画 -->
+        <Transition :name="transitionName">
+          <div :key="currentIndex" class="question-card">
+            <p class="question-title">{{ current.title }}</p>
+
+            <!-- v-model 直接绑定 answers[当前索引]，切换时自动回显 -->
+            <van-radio-group v-model="answers[currentIndex]">
+              <van-radio
+                v-for="(opt, i) in current.options"
+                :key="i"
+                :name="i"
+                class="option-item"
+              >
+                <span class="option-text">{{ letter(i) }}. {{ opt }}</span>
+              </van-radio>
+            </van-radio-group>
+          </div>
+        </Transition>
+      </div>
+
+      <div class="footer">
+        <van-button
+          type="default"
+          :disabled="currentIndex === 0"
+          @click="prev"
+        >上一题</van-button>
+
+        <van-button
+          v-if="currentIndex < total - 1"
+          type="primary"
+          @click="next"
+        >下一题</van-button>
+
+        <van-button
+          v-else
+          type="primary"
+          @click="submit"
+        >提交答案</van-button>
+      </div>
+    </div>
+
+    <!-- ========== 结果视图 ========== -->
+    <div v-else class="result-view">
+      <div class="score-card">
+        <div class="score-num">{{ score }} / {{ total }}</div>
+        <div class="score-label">答对题数</div>
+      </div>
+
+      <div v-for="(q, i) in questions" :key="i" class="review-item">
+        <div class="review-title">{{ q.title }}</div>
+        <div class="review-line">
+          你的答案：
+          <span :class="answers[i] === q.answer ? 'correct' : 'wrong'">
+            {{ letter(answers[i]) }}. {{ q.options[answers[i]] }}
+          </span>
+        </div>
+        <div v-if="answers[i] !== q.answer" class="review-line">
+          正确答案：
+          <span class="correct">{{ letter(q.answer) }}. {{ q.options[q.answer] }}</span>
+        </div>
+      </div>
+
+      <van-button type="primary" block @click="restart">重新作答</van-button>
+    </div>
+  </div>
+
+  <!-- Vue 3 完整版（含模板编译器） -->
+  <script src="https://cdn.jsdelivr.net/npm/vue@3/dist/vue.global.prod.js"></script>
+  <!-- Vant 4 UMD -->
+  <script src="https://cdn.jsdelivr.net/npm/vant@4/lib/vant.min.js"></script>
+
+  <script>
+    const { createApp, ref, computed } = Vue;
+    const { showToast } = vant;
+
+    // 题目数据：answer 为正确选项的索引
+    const questions = [
+      {
+        title: '1. Vue 3 中用于创建响应式基本数据类型的是哪个 API？',
+        options: ['ref', 'reactive', 'watch', 'nextTick'],
+        answer: 0,
+      },
+      {
+        title: '2. Vant 4 中用于单选场景的组件是？',
+        options: ['van-checkbox', 'van-radio', 'van-switch', 'van-slider'],
+        answer: 1,
+      },
+      {
+        title: '3. Vue 3 的 <Transition> 组件中，mode="out-in" 的作用是？',
+        options: [
+          '同时播放进入和离开动画',
+          '先离开再进入，避免两个元素重叠',
+          '只播放离开动画',
+          '只播放进入动画',
+        ],
+        answer: 1,
+      },
+      {
+        title: '4. 移动端做动画时，优先使用哪两个 CSS 属性以保证流畅？',
+        options: ['width / height', 'margin / padding', 'transform / opacity', 'top / left'],
+        answer: 2,
+      },
+      {
+        title: '5. 在 uni-app 中实现跨端滑动切题，最推荐的内置组件是？',
+        options: ['<scroll-view>', '<swiper>', '<movable-area>', '<view>'],
+        answer: 1,
+      },
+      {
+        title: '6. 为了让「返回上一题」时答案不丢失，最合适的做法是？',
+        options: [
+          '只维护一个 selected 变量',
+          '切换前清空状态',
+          '用数组按题目索引保存每道题的答案',
+          '把答案存到 URL 参数里',
+        ],
+        answer: 2,
+      },
+    ];
+
+    const app = createApp({
+      setup() {
+        // 每题一个答案槽位，null 表示未作答
+        const answers = ref(Array(questions.length).fill(null));
+        const currentIndex = ref(0);
+        const transitionName = ref('slide-left');
+        const submitted = ref(false);
+
+        const total = questions.length;
+        const current = computed(() => questions[currentIndex.value]);
+        const progressPercent = computed(() =>
+          Math.round(((currentIndex.value + 1) / total) * 100)
+        );
+
+        const letter = (i) => 'ABCD'[i];
+
+        const prev = () => {
+          if (currentIndex.value === 0) return;
+          transitionName.value = 'slide-right'; // 往回切：新题从左侧进入
+          currentIndex.value--;
+        };
+
+        const next = () => {
+          if (answers.value[currentIndex.value] === null) {
+            showToast('请先选择答案');
+            return;
+          }
+          if (currentIndex.value >= total - 1) return;
+          transitionName.value = 'slide-left'; // 往后切：新题从右侧进入
+          currentIndex.value++;
+        };
+
+        const submit = () => {
+          const unanswered = answers.value.filter((a) => a === null).length;
+          if (unanswered > 0) {
+            showToast(`还有 ${unanswered} 题未作答`);
+            return;
+          }
+          submitted.value = true;
+        };
+
+        const restart = () => {
+          answers.value = Array(questions.length).fill(null);
+          currentIndex.value = 0;
+          transitionName.value = 'slide-left';
+          submitted.value = false;
+        };
+
+        const score = computed(() =>
+          questions.reduce(
+            (acc, q, i) => acc + (answers.value[i] === q.answer ? 1 : 0),
+            0
+          )
+        );
+
+        return {
+          questions,
+          answers,
+          currentIndex,
+          transitionName,
+          submitted,
+          total,
+          current,
+          progressPercent,
+          letter,
+          prev,
+          next,
+          submit,
+          restart,
+          score,
+        };
+      },
+    });
+
+    app.use(vant);
+    app.mount('#app');
+  </script>
+</body>
+</html>
